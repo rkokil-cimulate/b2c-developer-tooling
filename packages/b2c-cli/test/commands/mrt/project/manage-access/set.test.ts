@@ -79,11 +79,9 @@ describe('mrt project manage-access set', () => {
       'Environments:\n  production  aaaa_prd\n  staging     aaaa_stg\n  sandbox     (no B2C instance connected)',
     );
     expect(output).to.include('The following will change, across ALL environments/instances above:');
-    expect(output).to.include('  ui: runtime-admin -> business-manager\n    [!] Runtime Admin becomes READ-ONLY');
+    expect(output).to.include('  ui: mrt -> b2c\n    [!] Runtime Admin becomes READ-ONLY');
     expect(output).to.include('  scapi: false -> true\n    [i] SCAPI MRT Admin API becomes available.');
-    expect(output).to.include(
-      '  legacy-mrt-api: true (unchanged)\n    [!] Direct MRT API access remains allowed for now.',
-    );
+    expect(output).to.match(/\n {2}legacy-mrt-api: true \(unchanged\)\n*$/);
     expect(log.firstCall.calledBefore(confirm.firstCall)).to.equal(true);
     expect(confirm.calledBefore(set)).to.equal(true);
   });
@@ -122,9 +120,12 @@ describe('mrt project manage-access set', () => {
     expect(confirm.called).to.equal(false);
     expect(set.called).to.equal(false);
     expect(log.firstCall.args[0]).to.include('Nothing to change.');
-    expect(log.firstCall.args[0]).to.include('  ui: runtime-admin (unchanged)');
+    expect(log.firstCall.args[0]).to.include(
+      '  ui: mrt (unchanged)\n  scapi: false (unchanged)\n  legacy-mrt-api: true (unchanged)',
+    );
     expect(result.applied).to.equal(false);
     expect(result.changed).to.deep.equal([]);
+    expect(result.unchanged).to.deep.equal(['ui', 'scapi', 'legacy-mrt-api']);
   });
 
   it('warns when the result leaves no write path', async () => {

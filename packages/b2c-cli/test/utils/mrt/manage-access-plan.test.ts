@@ -14,6 +14,10 @@ import {
 
 const CURRENT: ManageAccessState = {ui: 'mrt', scapi: false, 'legacy-mrt-api': true};
 
+const BM_ROLES_LINK = 'https://help.salesforce.com/s/articleView?id=cc.b2c_creating_roles.htm';
+const DEPRECATION_LINK =
+  'https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/feature-retirement.html';
+
 function render(requested: Parameters<typeof planManageAccessChanges>[1], current = CURRENT): string {
   const plan = planManageAccessChanges(current, requested);
   return formatManageAccessPlan(plan, {...current, ...requested}).join('\n');
@@ -21,31 +25,31 @@ function render(requested: Parameters<typeof planManageAccessChanges>[1], curren
 
 describe('utils/mrt/manage-access plan', () => {
   describe('planManageAccessChanges', () => {
-    it('returns only requested keys, in a fixed order, flagging unchanged ones', () => {
+    it('returns every key in a fixed order; unrequested keys are unchanged', () => {
       expect(planManageAccessChanges(CURRENT, {'legacy-mrt-api': true, ui: 'b2c'})).to.deep.equal([
         {key: 'ui', from: 'mrt', to: 'b2c', changed: true},
+        {key: 'scapi', from: false, to: false, changed: false},
         {key: 'legacy-mrt-api', from: true, to: true, changed: false},
       ]);
     });
 
-    it('treats an unknown current value as changed', () => {
-      expect(planManageAccessChanges({...CURRENT, scapi: null}, {scapi: false})).to.deep.equal([
-        {key: 'scapi', from: null, to: false, changed: true},
-      ]);
+    it('treats an unknown current value as changed when requested', () => {
+      const scapi = planManageAccessChanges({...CURRENT, scapi: null}, {scapi: false}).find((e) => e.key === 'scapi');
+      expect(scapi).to.deep.equal({key: 'scapi', from: null, to: false, changed: true});
     });
   });
 
   describe('formatManageAccessPlan', () => {
-    it('renders the example plan', () => {
+    it('renders changes with notes, then unchanged flags', () => {
       expect(render({ui: 'b2c', scapi: true, 'legacy-mrt-api': true})).to.equal(
         [
           'The following will change, across ALL environments/instances above:',
           '',
-          '  ui: runtime-admin -> business-manager',
+          '  ui: mrt -> b2c',
           '    [!] Runtime Admin becomes READ-ONLY for this storefront. BM users need a',
           '        role with Storefront management permission to continue managing it.',
           '        This command does not create BM roles for you.',
-          '        Docs: Creating BM roles -> <link>',
+          `        Docs: Creating BM roles -> ${BM_ROLES_LINK}`,
           '',
           '  scapi: false -> true',
           '    [i] SCAPI MRT Admin API becomes available. Requires an API client with',
@@ -54,16 +58,25 @@ describe('utils/mrt/manage-access plan', () => {
           "        Run `b2c am clients create` if you haven't already.",
           '',
           '  legacy-mrt-api: true (unchanged)',
-          '    [!] Direct MRT API access remains allowed for now. This may show a',
-          '        deprecation warning depending on the current MRT API deprecation',
-          '        timeline. Docs: MRT API deprecation timeline -> <link>',
         ].join('\n'),
       );
     });
 
-    it('warns when moving back to Runtime Admin', () => {
-      const out = render({ui: 'mrt'}, {...CURRENT, ui: 'b2c'});
-      expect(out).to.include('  ui: business-manager -> runtime-admin\n    [!] Business Manager becomes READ-ONLY');
+    it('lists unrequested flags as unchanged, grouped without notes', () => {
+      expect(render({ui: 'b2c'}, {...CURRENT, scapi: true})).to.match(
+        /\n\n {2}scapi: true \(unchanged\)\n {2}legacy-mrt-api: true \(unchanged\)$/,
+      );
+    });
+
+    it('shows both notes when moving from b2c back to mrt', () => {
+      expect(render({ui: 'mrt'}, {...CURRENT, ui: 'b2c'})).to.include(
+        [
+          '  ui: b2c -> mrt',
+          '    [i] Runtime Admin becomes writable again. BM Dev Workspace becomes',
+          '        read-only for this storefront instead.',
+          '    [!] This does NOT revert automation already migrated to SCAPI.',
+        ].join('\n'),
+      );
     });
 
     it('warns when disabling SCAPI or legacy MRT API access', () => {
@@ -73,26 +86,27 @@ describe('utils/mrt/manage-access plan', () => {
       expect(out).to.include('[!] No write path anywhere');
     });
 
-    it('uses "becomes allowed" when enabling legacy MRT API access', () => {
+    it('links the deprecation timeline when enabling legacy MRT API access', () => {
       const out = render({'legacy-mrt-api': true}, {...CURRENT, 'legacy-mrt-api': false});
       expect(out).to.include('  legacy-mrt-api: false -> true\n    [!] Direct MRT API access becomes allowed.');
+      expect(out).to.include(`        Docs: MRT API deprecation timeline -> ${DEPRECATION_LINK}`);
     });
 
-    it('shows no note for unchanged ui or scapi', () => {
-      const out = render({ui: 'mrt', scapi: false});
-      expect(out).to.equal(
+    it('says nothing changes when every value already matches', () => {
+      expect(render({ui: 'mrt'})).to.equal(
         [
           'Nothing to change. The storefront already has the requested values:',
           '',
-          '  ui: runtime-admin (unchanged)',
-          '',
+          '  ui: mrt (unchanged)',
           '  scapi: false (unchanged)',
+          '  legacy-mrt-api: true (unchanged)',
         ].join('\n'),
       );
     });
 
     it('shows unknown for an unreported current value', () => {
       expect(render({scapi: true}, {...CURRENT, scapi: null})).to.include('  scapi: unknown -> true');
+      expect(render({ui: 'b2c'}, {...CURRENT, scapi: null})).to.include('  scapi: unknown (unchanged)');
     });
   });
 

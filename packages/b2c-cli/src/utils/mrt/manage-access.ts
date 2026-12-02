@@ -140,40 +140,36 @@ export type ManageAccessChanges = Partial<{
 export interface ManageAccessPlanEntry {
   key: keyof ManageAccessState;
   from: boolean | null | UiManagedAt;
-  to: boolean | UiManagedAt;
+  to: boolean | null | UiManagedAt;
   changed: boolean;
 }
 
 const PLAN_KEYS: (keyof ManageAccessState)[] = ['ui', 'scapi', 'legacy-mrt-api'];
 
 /**
- * Compares requested values with the current state. Only requested keys are returned.
+ * Compares requested values with the current state. Every key is returned;
+ * keys that were not requested keep their current value and are unchanged.
  */
 export function planManageAccessChanges(
   current: ManageAccessState,
   requested: ManageAccessChanges,
 ): ManageAccessPlanEntry[] {
   return PLAN_KEYS.flatMap((key) => {
-    const to = requested[key];
-    if (to === undefined) return [];
     const from = current[key];
+    const to = requested[key] ?? from;
     return [{key, from, to, changed: from !== to}];
   });
 }
 
 /**
  * Docs links shown in manage-access warnings.
- * TODO: replace placeholders with the published docs URLs.
+ * TODO: replace the `scapiClient` placeholder with the published docs URL.
  */
 const DOCS_LINKS = {
-  bmRoles: '<link>',
+  bmRoles: 'https://help.salesforce.com/s/articleView?id=cc.b2c_creating_roles.htm',
   scapiClient: '<link>',
-  mrtApiDeprecation: '<link>',
-};
-
-const UI_DISPLAY: Record<UiManagedAt, string> = {
-  mrt: 'runtime-admin',
-  b2c: 'business-manager',
+  mrtApiDeprecation:
+    'https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/feature-retirement.html',
 };
 
 interface PlanNote {
@@ -181,72 +177,87 @@ interface PlanNote {
   lines: string[];
 }
 
-function displayValue(key: keyof ManageAccessState, value: boolean | null | UiManagedAt): string {
-  if (value === null) return 'unknown';
-  if (key === 'ui') return UI_DISPLAY[value as UiManagedAt];
-  return String(value);
+function displayValue(value: boolean | null | UiManagedAt): string {
+  return value === null ? 'unknown' : String(value);
 }
 
-function planNote(entry: ManageAccessPlanEntry): PlanNote | undefined {
+function planNotes(entry: ManageAccessPlanEntry): PlanNote[] {
   const {key, to, changed} = entry;
 
   if (key === 'ui') {
-    if (!changed) return undefined;
+    if (!changed) return [];
     return to === 'b2c'
-      ? {
-          marker: '[!]',
-          lines: [
-            'Runtime Admin becomes READ-ONLY for this storefront. BM users need a',
-            'role with Storefront management permission to continue managing it.',
-            'This command does not create BM roles for you.',
-            `Docs: Creating BM roles -> ${DOCS_LINKS.bmRoles}`,
-          ],
-        }
-      : {
-          marker: '[!]',
-          lines: ['Business Manager becomes READ-ONLY for this storefront. Manage it in', 'Runtime Admin from now on.'],
-        };
+      ? [
+          {
+            marker: '[!]',
+            lines: [
+              'Runtime Admin becomes READ-ONLY for this storefront. BM users need a',
+              'role with Storefront management permission to continue managing it.',
+              'This command does not create BM roles for you.',
+              `Docs: Creating BM roles -> ${DOCS_LINKS.bmRoles}`,
+            ],
+          },
+        ]
+      : [
+          {
+            marker: '[i]',
+            lines: [
+              'Runtime Admin becomes writable again. BM Dev Workspace becomes',
+              'read-only for this storefront instead.',
+            ],
+          },
+          {marker: '[!]', lines: ['This does NOT revert automation already migrated to SCAPI.']},
+        ];
   }
 
   if (key === 'scapi') {
-    if (!changed) return undefined;
+    if (!changed) return [];
     return to
-      ? {
-          marker: '[i]',
-          lines: [
-            'SCAPI MRT Admin API becomes available. Requires an API client with',
-            'storefront scope, or client requests will be blocked.',
-            `Docs: Setting up a SCAPI API client -> ${DOCS_LINKS.scapiClient}`,
-            "Run `b2c am clients create` if you haven't already.",
-          ],
-        }
-      : {
-          marker: '[!]',
-          lines: [
-            'SCAPI MRT Admin API becomes unavailable for this storefront. SCAPI',
-            'client requests for it will be blocked.',
-          ],
-        };
+      ? [
+          {
+            marker: '[i]',
+            lines: [
+              'SCAPI MRT Admin API becomes available. Requires an API client with',
+              'storefront scope, or client requests will be blocked.',
+              `Docs: Setting up a SCAPI API client -> ${DOCS_LINKS.scapiClient}`,
+              "Run `b2c am clients create` if you haven't already.",
+            ],
+          },
+        ]
+      : [
+          {
+            marker: '[!]',
+            lines: [
+              'SCAPI MRT Admin API becomes unavailable for this storefront. SCAPI',
+              'client requests for it will be blocked.',
+            ],
+          },
+        ];
   }
 
+  if (!changed) return [];
   if (to) {
-    return {
+    return [
+      {
+        marker: '[!]',
+        lines: [
+          'Direct MRT API access becomes allowed. This may show a',
+          'deprecation warning depending on the current MRT API deprecation',
+          'timeline.',
+          `Docs: MRT API deprecation timeline -> ${DOCS_LINKS.mrtApiDeprecation}`,
+        ],
+      },
+    ];
+  }
+  return [
+    {
       marker: '[!]',
       lines: [
-        `Direct MRT API access ${changed ? 'becomes allowed' : 'remains allowed for now'}. This may show a`,
-        'deprecation warning depending on the current MRT API deprecation',
-        `timeline. Docs: MRT API deprecation timeline -> ${DOCS_LINKS.mrtApiDeprecation}`,
+        'Direct MRT API read/writes become blocked for this storefront. Tools',
+        'and scripts that call the MRT API directly will fail.',
       ],
-    };
-  }
-  if (!changed) return undefined;
-  return {
-    marker: '[!]',
-    lines: [
-      'Direct MRT API read/writes become blocked for this storefront. Tools',
-      'and scripts that call the MRT API directly will fail.',
-    ],
-  };
+    },
+  ];
 }
 
 /**
@@ -256,26 +267,27 @@ function planNote(entry: ManageAccessPlanEntry): PlanNote | undefined {
  * @param after - Resulting state once the changes are applied
  */
 export function formatManageAccessPlan(entries: ManageAccessPlanEntry[], after: ManageAccessState): string[] {
-  const hasChanges = entries.some((e) => e.changed);
+  const changed = entries.filter((e) => e.changed);
+  const unchanged = entries.filter((e) => !e.changed);
   const lines: string[] = [
-    hasChanges
+    changed.length > 0
       ? 'The following will change, across ALL environments/instances above:'
       : 'Nothing to change. The storefront already has the requested values:',
   ];
 
-  for (const entry of entries) {
-    const from = displayValue(entry.key, entry.from);
-    const to = displayValue(entry.key, entry.to);
-    lines.push('', entry.changed ? `  ${entry.key}: ${from} -> ${to}` : `  ${entry.key}: ${to} (unchanged)`);
-
-    const note = planNote(entry);
-    if (note) {
+  for (const entry of changed) {
+    lines.push('', `  ${entry.key}: ${displayValue(entry.from)} -> ${displayValue(entry.to)}`);
+    for (const note of planNotes(entry)) {
       const [first, ...rest] = note.lines;
       lines.push(`    ${note.marker} ${first}`, ...rest.map((line) => `        ${line}`));
     }
   }
 
-  if (hasChanges && after.scapi === false && after['legacy-mrt-api'] === false) {
+  if (unchanged.length > 0) {
+    lines.push('', ...unchanged.map((entry) => `  ${entry.key}: ${displayValue(entry.to)} (unchanged)`));
+  }
+
+  if (changed.length > 0 && after.scapi === false && after['legacy-mrt-api'] === false) {
     lines.push('', '[!] No write path anywhere: SCAPI and direct MRT API access will both be off for this storefront.');
   }
 

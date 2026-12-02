@@ -463,7 +463,7 @@ b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true --force
 
 At least one of `--ui`, `--scapi`, or `--legacy-mrt-api` is required.
 
-Before prompting, the command shows the environments and B2C instances the storefront spans, the current and new value of each flag you passed, and a warning for each change. Flags that already have the requested value are shown as `(unchanged)` and are not sent. If nothing would change, the command exits without prompting.
+Before prompting, the command shows the environments and B2C instances the storefront spans, the current and new value of each flag that changes, and a warning for each change. All other flags, including ones you did not pass, are listed as `(unchanged)` and are not sent. If nothing would change, the command exits without prompting.
 
 Example output (before the confirmation prompt):
 
@@ -478,10 +478,11 @@ Environments:
 
 The following will change, across ALL environments/instances above:
 
-  ui: runtime-admin -> business-manager
+  ui: mrt -> b2c
     [!] Runtime Admin becomes READ-ONLY for this storefront. BM users need a
         role with Storefront management permission to continue managing it.
         This command does not create BM roles for you.
+        Docs: Creating BM roles -> https://help.salesforce.com/s/articleView?id=cc.b2c_creating_roles.htm
 
   scapi: false -> true
     [i] SCAPI MRT Admin API becomes available. Requires an API client with
@@ -489,10 +490,9 @@ The following will change, across ALL environments/instances above:
         Run `b2c am clients create` if you haven't already.
 
   legacy-mrt-api: true (unchanged)
-    [!] Direct MRT API access remains allowed for now. This may show a
-        deprecation warning depending on the current MRT API deprecation
-        timeline.
 ```
+
+Moving back with `--ui mrt` warns that Runtime Admin becomes writable again, Business Manager becomes read-only, and automation already migrated to SCAPI is not reverted. Enabling `--legacy-mrt-api true` links to the [MRT API feature retirement timeline](https://developer.salesforce.com/docs/commerce/pwa-kit-managed-runtime/references/about-pwa-kit-managed-runtime/feature-retirement.html).
 
 All changed flags are applied together in a single request. If the API rejects the update (for example, an invalid transition or missing permission), the error is shown and nothing is applied.
 
