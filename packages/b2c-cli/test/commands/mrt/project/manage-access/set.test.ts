@@ -100,7 +100,10 @@ describe('mrt project manage-access set', () => {
       mrtApiEnabled: undefined,
     });
     expect(set.firstCall.args[1]).to.equal(AUTH);
-    expect(log.lastCall.args[0]).to.equal('Changes applied.');
+    const applied: string = log.lastCall.args[0];
+    expect(applied).to.match(/^Storefront "sf" permissions updated\./);
+    expect(applied).to.include('     - aaaa_prd\n     - aaaa_stg\n');
+    expect(applied).to.include('  3. Create a SCAPI API client for this storefront:');
     expect(result).to.deep.include({
       project: 'sf',
       applied: true,
@@ -191,6 +194,6 @@ describe('mrt project manage-access set', () => {
     } catch (error) {
       expect((error as Error).message).to.include('Permission denied');
     }
-    expect(log.calledWith('Changes applied.')).to.equal(false);
+    expect(log.getCalls().some((c) => String(c.args[0]).includes('permissions updated'))).to.equal(false);
   });
 });

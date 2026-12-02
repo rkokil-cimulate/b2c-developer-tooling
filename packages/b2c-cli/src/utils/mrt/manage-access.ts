@@ -293,3 +293,54 @@ export function formatManageAccessPlan(entries: ManageAccessPlanEntry[], after: 
 
   return lines;
 }
+
+/**
+ * Formats the success message and "Next steps" shown after `manage-access set` applies changes.
+ *
+ * BM role steps are shown when `ui` moved to `b2c`; SCAPI client steps when `scapi` was enabled.
+ *
+ * @param project - Project slug
+ * @param changed - Entries that were applied
+ * @param instances - B2C instance IDs the storefront spans
+ */
+export function formatManageAccessApplied(
+  project: string,
+  changed: ManageAccessPlanEntry[],
+  instances: string[],
+): string {
+  const movedToBm = changed.some((e) => e.key === 'ui' && e.to === 'b2c');
+  const enabledScapi = changed.some((e) => e.key === 'scapi' && e.to === true);
+
+  const steps: string[][] = [];
+  if (movedToBm) {
+    steps.push(
+      [
+        'Create a BM role with Storefront management permission in each instance:',
+        ...(instances.length > 0 ? instances.map((id) => `- ${id}`) : ['(no B2C instances connected)']),
+        'BM UI: Business Manager > Administration > Roles & Permissions',
+        'CLI:   b2c bm roles create --help',
+      ],
+      ['Assign users to that role in each of the instances above.'],
+    );
+  }
+  if (enabledScapi) {
+    steps.push(
+      ['Create a SCAPI API client for this storefront:', 'b2c am clients create --help'],
+      ['Update CI/CD to use the new SCAPI client credentials.'],
+    );
+  }
+
+  const lines = [`Storefront "${project}" permissions updated.`];
+
+  if (steps.length > 0) {
+    lines.push('', 'Next steps:');
+    for (const [index, [first, ...rest]] of steps.entries()) {
+      const prefix = `  ${index + 1}. `;
+      lines.push(`${prefix}${first}`, ...rest.map((line) => `${' '.repeat(prefix.length)}${line}`));
+    }
+  }
+
+  lines.push('', `Run \`b2c mrt project manage-access get -p ${project}\` anytime to check state.`);
+
+  return lines.join('\n');
+}

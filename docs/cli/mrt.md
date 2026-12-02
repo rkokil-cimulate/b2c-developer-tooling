@@ -496,6 +496,26 @@ Moving back with `--ui mrt` warns that Runtime Admin becomes writable again, Bus
 
 All changed flags are applied together in a single request. If the API rejects the update (for example, an invalid transition or missing permission), the error is shown and nothing is applied.
 
+After a successful update, the command prints next steps for what changed. BM role steps appear when `ui` moves to `b2c`, and SCAPI client steps appear when `scapi` is enabled:
+
+```
+Storefront "my-storefront" permissions updated.
+
+Next steps:
+  1. Create a BM role with Storefront management permission in each instance:
+     - aaaa_prd
+     - aaaa_stg
+     - aaaa_dev
+     BM UI: Business Manager > Administration > Roles & Permissions
+     CLI:   b2c bm roles create --help
+  2. Assign users to that role in each of the instances above.
+  3. Create a SCAPI API client for this storefront:
+     b2c am clients create --help
+  4. Update CI/CD to use the new SCAPI client credentials.
+
+Run `b2c mrt project manage-access get -p my-storefront` anytime to check state.
+```
+
 ---
 
 ## Environment Commands

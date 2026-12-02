@@ -6,6 +6,7 @@
 
 import {expect} from 'chai';
 import {
+  formatManageAccessApplied,
   formatManageAccessPlan,
   formatResolvedSummary,
   planManageAccessChanges,
@@ -118,6 +119,57 @@ describe('utils/mrt/manage-access plan', () => {
       );
       expect(formatResolvedSummary('sf', [env, env], [])).to.equal(
         'Resolving instances for "sf"... found 2 environments across 0 instances.',
+      );
+    });
+  });
+
+  describe('formatManageAccessApplied', () => {
+    const changedFor = (requested: Parameters<typeof planManageAccessChanges>[1]) =>
+      planManageAccessChanges(CURRENT, requested).filter((e) => e.changed);
+
+    it('renders all next steps when moving to b2c and enabling SCAPI', () => {
+      expect(
+        formatManageAccessApplied('my-storefront', changedFor({ui: 'b2c', scapi: true}), ['aaaa_prd', 'aaaa_stg']),
+      ).to.equal(
+        [
+          'Storefront "my-storefront" permissions updated.',
+          '',
+          'Next steps:',
+          '  1. Create a BM role with Storefront management permission in each instance:',
+          '     - aaaa_prd',
+          '     - aaaa_stg',
+          '     BM UI: Business Manager > Administration > Roles & Permissions',
+          '     CLI:   b2c bm roles create --help',
+          '  2. Assign users to that role in each of the instances above.',
+          '  3. Create a SCAPI API client for this storefront:',
+          '     b2c am clients create --help',
+          '  4. Update CI/CD to use the new SCAPI client credentials.',
+          '',
+          'Run `b2c mrt project manage-access get -p my-storefront` anytime to check state.',
+        ].join('\n'),
+      );
+    });
+
+    it('shows only SCAPI steps, renumbered, when only SCAPI is enabled', () => {
+      const out = formatManageAccessApplied('sf', changedFor({scapi: true}), ['x']);
+      expect(out).to.include('  1. Create a SCAPI API client for this storefront:');
+      expect(out).to.include('  2. Update CI/CD to use the new SCAPI client credentials.');
+      expect(out).to.not.include('BM role');
+    });
+
+    it('notes when no instances are connected', () => {
+      expect(formatManageAccessApplied('sf', changedFor({ui: 'b2c'}), [])).to.include(
+        '     (no B2C instances connected)',
+      );
+    });
+
+    it('omits next steps when nothing needs follow-up', () => {
+      expect(formatManageAccessApplied('sf', changedFor({'legacy-mrt-api': false}), ['x'])).to.equal(
+        [
+          'Storefront "sf" permissions updated.',
+          '',
+          'Run `b2c mrt project manage-access get -p sf` anytime to check state.',
+        ].join('\n'),
       );
     });
   });

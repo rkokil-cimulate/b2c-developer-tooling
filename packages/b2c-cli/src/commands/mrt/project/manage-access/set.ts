@@ -15,6 +15,7 @@ import {t, withDocs} from '../../../../i18n/index.js';
 import {confirm} from '../../../../prompts.js';
 import {
   formatEnvironments,
+  formatManageAccessApplied,
   formatManageAccessPlan,
   formatResolvedSummary,
   planManageAccessChanges,
@@ -187,7 +188,7 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
       auth,
     );
 
-    this.log(t('commands.mrt.project.manage-access.set.applied', 'Changes applied.'));
+    this.log(formatManageAccessApplied(access.slug, changedEntries, access.instanceIds));
 
     return result(true);
   }
