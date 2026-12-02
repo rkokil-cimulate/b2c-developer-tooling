@@ -208,3 +208,12 @@ Shows where the storefront is managed (`ui`: `mrt` = Runtime Admin, `b2c` = Busi
 b2c mrt project manage-access get -p my-storefront
 b2c mrt project manage-access get -p my-storefront --json
 ```
+
+### Set Manage Access State
+
+Changes `ui` (`mrt` or `b2c`), `scapi` (`true`/`false`), and/or `legacy-mrt-api` (`true`/`false`). Only the flags you pass are sent, in one request, after confirmation. Use `--force` to skip the prompt (required with `--json`).
+
+```bash
+b2c mrt project manage-access set -p my-storefront --ui b2c --scapi true --legacy-mrt-api false
+b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true --force
+```

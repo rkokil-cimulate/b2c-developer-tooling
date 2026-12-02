@@ -14,7 +14,7 @@ Commands for managing Managed Runtime (MRT) projects, environments, and bundles 
 | `mrt project`              | `list`, `create`, `get`, `update`, `delete`                      | Manage MRT projects                    |
 | `mrt project member`       | `list`, `add`, `get`, `update`, `remove`                         | Manage project members                 |
 | `mrt project notification` | `list`, `create`, `get`, `update`, `delete`                      | Manage deployment notifications        |
-| `mrt project manage-access` | `get` | View storefront management surface and API access |
+| `mrt project manage-access` | `get`, `set` | View or change storefront management surface and API access |
 | `mrt env`                  | `list`, `create`, `get`, `update`, `delete`, `invalidate`, `b2c` | Manage environments                    |
 | `mrt env var`              | `list`, `set`, `push`, `delete`                                  | Manage environment variables           |
 | `mrt env redirect`         | `list`, `create`, `get`, `update`, `delete`, `clone`             | Manage URL redirects                   |
@@ -402,7 +402,7 @@ b2c mrt project notification delete abc-123 -p my-storefront --force
 
 ## Project Manage Access Commands
 
-View where a storefront is managed and which APIs can change it.
+View or change where a storefront is managed and which APIs can change it.
 
 ### b2c mrt project manage-access get
 
@@ -443,6 +443,25 @@ Environments:
 | `legacy-mrt-api` | `true`, `false` | Whether direct MRT API reads/writes are allowed. |
 
 When both `scapi` and `legacy-mrt-api` are `false`, the output warns that no write path is available. If the server does not report `scapi` or `legacy-mrt-api`, they are shown as `unknown` (`null` in JSON).
+
+### b2c mrt project manage-access set
+
+Change where a project's storefront is managed and whether SCAPI and direct (legacy) MRT API access are enabled. Only the flags you pass are changed, and they are applied together in a single request after you confirm.
+
+```bash
+b2c mrt project manage-access set -p my-storefront --ui b2c
+b2c mrt project manage-access set -p my-storefront --ui b2c --scapi true --legacy-mrt-api false
+b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true --force
+```
+
+| Flag | Values | Description |
+|------|--------|-------------|
+| `--ui` | `mrt`, `b2c` | Surface that manages the storefront (Runtime Admin or Business Manager) |
+| `--scapi` | `true`, `false` | Enable or disable the SCAPI MRT Admin API |
+| `--legacy-mrt-api` | `true`, `false` | Allow or block direct MRT API reads/writes |
+| `--force`, `-f` | | Skip the confirmation prompt (required with `--json`) |
+
+At least one of `--ui`, `--scapi`, or `--legacy-mrt-api` is required. If the API rejects the update, the error is shown and nothing is applied.
 
 ---
 
