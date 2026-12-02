@@ -1,5 +1,16 @@
 # @salesforce/b2c-dx-mcp
 
+## 3.17.1
+
+### Patch Changes
+
+- [#877](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/877) [`ae5290b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ae5290b6fa45b6c19eea0413011b452dcf6549ee) - Refreshed the Developer Center guides and Salesforce Help content behind `b2c docs search`/`read` and the MCP docs tools, including the new express checkout and visit-counting guides and the consolidated A/B testing and category Help topics. (Thanks [@clavery](https://github.com/clavery)!)
+
+- [#882](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/pull/882) [`f43c162`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f43c16232e41174d8189962dc47ef16e07d53922) - Updated `node-forge`, `minimatch`, `glob` and `i18next`, and removed an unused dependency from the MCP server, to clear the moderate `npm audit` findings in a fresh install. (Thanks [@clavery](https://github.com/clavery)!)
+
+- Updated dependencies [[`ae5290b`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/ae5290b6fa45b6c19eea0413011b452dcf6549ee), [`f43c162`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f43c16232e41174d8189962dc47ef16e07d53922), [`e607ad2`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/e607ad22e801e63e85ecb3d91e337f58c393a66c), [`f43c162`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f43c16232e41174d8189962dc47ef16e07d53922), [`f43c162`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/f43c16232e41174d8189962dc47ef16e07d53922), [`542d709`](https://github.com/SalesforceCommerceCloud/b2c-developer-tooling/commit/542d709cde2ed4b6b0429cc48c238336f0498432)]:
+  - @salesforce/b2c-tooling-sdk@2.18.0
+
 ## 3.17.0
 
 ### Minor Changes
