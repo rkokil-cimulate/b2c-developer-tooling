@@ -461,7 +461,40 @@ b2c mrt project manage-access set -p my-storefront --legacy-mrt-api true --force
 | `--legacy-mrt-api` | `true`, `false` | Allow or block direct MRT API reads/writes |
 | `--force`, `-f` | | Skip the confirmation prompt (required with `--json`) |
 
-At least one of `--ui`, `--scapi`, or `--legacy-mrt-api` is required. If the API rejects the update, the error is shown and nothing is applied.
+At least one of `--ui`, `--scapi`, or `--legacy-mrt-api` is required.
+
+Before prompting, the command shows the environments and B2C instances the storefront spans, the current and new value of each flag you passed, and a warning for each change. Flags that already have the requested value are shown as `(unchanged)` and are not sent. If nothing would change, the command exits without prompting.
+
+Example output (before the confirmation prompt):
+
+```
+Resolving instances for "my-storefront"... found 4 environments across 3 instances.
+
+Environments:
+  production   aaaa_prd
+  staging      aaaa_stg
+  development  aaaa_dev
+  sandbox      (no B2C instance connected)
+
+The following will change, across ALL environments/instances above:
+
+  ui: runtime-admin -> business-manager
+    [!] Runtime Admin becomes READ-ONLY for this storefront. BM users need a
+        role with Storefront management permission to continue managing it.
+        This command does not create BM roles for you.
+
+  scapi: false -> true
+    [i] SCAPI MRT Admin API becomes available. Requires an API client with
+        storefront scope, or client requests will be blocked.
+        Run `b2c am clients create` if you haven't already.
+
+  legacy-mrt-api: true (unchanged)
+    [!] Direct MRT API access remains allowed for now. This may show a
+        deprecation warning depending on the current MRT API deprecation
+        timeline.
+```
+
+All changed flags are applied together in a single request. If the API rejects the update (for example, an invalid transition or missing permission), the error is shown and nothing is applied.
 
 ---
 

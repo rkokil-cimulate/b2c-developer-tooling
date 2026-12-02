@@ -7,11 +7,25 @@
 import {expect} from 'chai';
 import sinon from 'sinon';
 import {Config} from '@oclif/core';
+import type {StorefrontManageAccess} from '@salesforce/b2c-tooling-sdk/operations/mrt';
 import MrtProjectManageAccessSet from '../../../../../src/commands/mrt/project/manage-access/set.js';
 import {isolateConfig, restoreConfig} from '@salesforce/b2c-tooling-sdk/test-utils';
 import {stubParse} from '../../../../helpers/stub-parse.js';
 
 const AUTH = {fetch: () => Promise.reject(new Error('unexpected fetch'))};
+
+const ACCESS: StorefrontManageAccess = {
+  slug: 'sf',
+  uiManagedAt: 'mrt',
+  scapiEnabled: false,
+  mrtApiEnabled: true,
+  environments: [
+    {slug: 'production', name: 'Production', instanceId: 'aaaa_prd', sites: []},
+    {slug: 'staging', name: 'Staging', instanceId: 'aaaa_stg', sites: []},
+    {slug: 'sandbox', name: 'Sandbox', instanceId: null, sites: []},
+  ],
+  instanceIds: ['aaaa_prd', 'aaaa_stg'],
+};
 
 describe('mrt project manage-access set', () => {
   let config: Config;
@@ -28,7 +42,11 @@ describe('mrt project manage-access set', () => {
 
   async function createCommand(
     flags: Record<string, unknown>,
-    {confirmed = true, json = false}: {confirmed?: boolean; json?: boolean} = {},
+    {
+      confirmed = true,
+      json = false,
+      access = ACCESS,
+    }: {confirmed?: boolean; json?: boolean; access?: StorefrontManageAccess} = {},
   ) {
     const command: any = new MrtProjectManageAccessSet([], config);
     stubParse(command, flags, {});
@@ -39,66 +57,97 @@ describe('mrt project manage-access set', () => {
     sinon.stub(command, 'jsonEnabled').returns(json);
     const log = sinon.stub(command, 'log');
     const confirm = sinon.stub().resolves(confirmed);
+    const get = sinon.stub().resolves(access);
     const set = sinon.stub().resolves();
-    command.operations = {confirm, setStorefrontManageAccess: set};
-    return {command, log, confirm, set};
+    command.operations = {confirm, getStorefrontManageAccess: get, setStorefrontManageAccess: set};
+    return {command, log, confirm, get, set};
   }
 
-  it('prints "Applying", confirms, applies all flags in one call, then prints "applied"', async () => {
-    const {command, log, confirm, set} = await createCommand({
+  it('shows environments and the before/after plan before confirming', async () => {
+    const {command, log, confirm, get, set} = await createCommand({
       ui: 'b2c',
-      scapi: 'false',
-      'legacy-mrt-api': 'false',
+      scapi: 'true',
+      'legacy-mrt-api': 'true',
     });
+
+    await command.run();
+
+    expect(get.firstCall.args).to.deep.equal([{projectSlug: 'sf', origin: 'https://mrt.test'}, AUTH]);
+    const output: string = log.firstCall.args[0];
+    expect(output).to.include('Resolving instances for "sf"... found 3 environments across 2 instances.');
+    expect(output).to.include(
+      'Environments:\n  production  aaaa_prd\n  staging     aaaa_stg\n  sandbox     (no B2C instance connected)',
+    );
+    expect(output).to.include('The following will change, across ALL environments/instances above:');
+    expect(output).to.include('  ui: runtime-admin -> business-manager\n    [!] Runtime Admin becomes READ-ONLY');
+    expect(output).to.include('  scapi: false -> true\n    [i] SCAPI MRT Admin API becomes available.');
+    expect(output).to.include(
+      '  legacy-mrt-api: true (unchanged)\n    [!] Direct MRT API access remains allowed for now.',
+    );
+    expect(log.firstCall.calledBefore(confirm.firstCall)).to.equal(true);
+    expect(confirm.calledBefore(set)).to.equal(true);
+  });
+
+  it('writes only changed flags, in a single call, after confirmation', async () => {
+    const {command, log, set} = await createCommand({ui: 'b2c', scapi: 'true', 'legacy-mrt-api': 'true'});
 
     const result = await command.run();
 
-    expect(confirm.calledOnce).to.equal(true);
     expect(set.calledOnce).to.equal(true);
     expect(set.firstCall.args[0]).to.deep.equal({
       projectSlug: 'sf',
       origin: 'https://mrt.test',
       uiManagedAt: 'b2c',
-      scapiEnabled: false,
-      mrtApiEnabled: false,
-    });
-    expect(set.firstCall.args[1]).to.equal(AUTH);
-    expect(log.firstCall.args[0]).to.equal('Applying changes to storefront "sf"...');
-    expect(log.lastCall.args[0]).to.equal('Changes applied.');
-    expect(confirm.calledBefore(set)).to.equal(true);
-    expect(result).to.deep.equal({
-      project: 'sf',
-      applied: true,
-      changes: {ui: 'b2c', scapi: false, 'legacy-mrt-api': false},
-    });
-  });
-
-  it('sends only the flags that were provided', async () => {
-    const {command, set} = await createCommand({scapi: 'true'});
-
-    await command.run();
-
-    expect(set.firstCall.args[0]).to.deep.equal({
-      projectSlug: 'sf',
-      origin: 'https://mrt.test',
-      uiManagedAt: undefined,
       scapiEnabled: true,
       mrtApiEnabled: undefined,
     });
+    expect(set.firstCall.args[1]).to.equal(AUTH);
+    expect(log.lastCall.args[0]).to.equal('Changes applied.');
+    expect(result).to.deep.include({
+      project: 'sf',
+      applied: true,
+      before: {ui: 'mrt', scapi: false, 'legacy-mrt-api': true},
+      after: {ui: 'b2c', scapi: true, 'legacy-mrt-api': true},
+      changed: ['ui', 'scapi'],
+      unchanged: ['legacy-mrt-api'],
+      instances: ['aaaa_prd', 'aaaa_stg'],
+    });
+  });
+
+  it('does not prompt or write when every requested value is unchanged', async () => {
+    const {command, log, confirm, set} = await createCommand({ui: 'mrt', 'legacy-mrt-api': 'true'});
+
+    const result = await command.run();
+
+    expect(confirm.called).to.equal(false);
+    expect(set.called).to.equal(false);
+    expect(log.firstCall.args[0]).to.include('Nothing to change.');
+    expect(log.firstCall.args[0]).to.include('  ui: runtime-admin (unchanged)');
+    expect(result.applied).to.equal(false);
+    expect(result.changed).to.deep.equal([]);
+  });
+
+  it('warns when the result leaves no write path', async () => {
+    const {command, log} = await createCommand({'legacy-mrt-api': 'false'});
+
+    await command.run();
+
+    expect(log.firstCall.args[0]).to.include('[!] No write path anywhere');
   });
 
   it('does not write when the user declines', async () => {
-    const {command, log, set} = await createCommand({ui: 'mrt'}, {confirmed: false});
+    const {command, log, set} = await createCommand({ui: 'b2c'}, {confirmed: false});
 
     const result = await command.run();
 
     expect(set.called).to.equal(false);
     expect(log.lastCall.args[0]).to.equal('No changes applied.');
     expect(result.applied).to.equal(false);
+    expect(result.after).to.deep.equal(result.before);
   });
 
   it('skips the prompt with --force', async () => {
-    const {command, confirm, set} = await createCommand({ui: 'mrt', force: true});
+    const {command, confirm, set} = await createCommand({ui: 'b2c', force: true});
 
     await command.run();
 
@@ -107,7 +156,7 @@ describe('mrt project manage-access set', () => {
   });
 
   it('errors when no flags are provided', async () => {
-    const {command, set} = await createCommand({});
+    const {command, get, set} = await createCommand({});
 
     try {
       await command.run();
@@ -115,6 +164,7 @@ describe('mrt project manage-access set', () => {
     } catch (error) {
       expect((error as Error).message).to.include('Nothing to change');
     }
+    expect(get.called).to.equal(false);
     expect(set.called).to.equal(false);
   });
 
@@ -131,7 +181,7 @@ describe('mrt project manage-access set', () => {
   });
 
   it('propagates API errors without reporting success', async () => {
-    const {command, log, set} = await createCommand({scapi: 'false'});
+    const {command, log, set} = await createCommand({scapi: 'true'});
     set.rejects(new Error('Failed to update manage-access for sf: Permission denied'));
 
     try {

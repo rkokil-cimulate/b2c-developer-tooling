@@ -5,21 +5,41 @@
  */
 import {Flags} from '@oclif/core';
 import {MrtCommand} from '@salesforce/b2c-tooling-sdk/cli';
-import {setStorefrontManageAccess, type UiManagedAt} from '@salesforce/b2c-tooling-sdk/operations/mrt';
+import {
+  getStorefrontManageAccess,
+  setStorefrontManageAccess,
+  type StorefrontEnvironment,
+  type UiManagedAt,
+} from '@salesforce/b2c-tooling-sdk/operations/mrt';
 import {t, withDocs} from '../../../../i18n/index.js';
 import {confirm} from '../../../../prompts.js';
+import {
+  formatEnvironments,
+  formatManageAccessPlan,
+  formatResolvedSummary,
+  planManageAccessChanges,
+  toManageAccessState,
+  type ManageAccessChanges,
+  type ManageAccessState,
+} from '../../../../utils/mrt/manage-access.js';
 
 /**
  * JSON result of `mrt project manage-access set`.
  */
 export interface ManageAccessSetResult {
   project: string;
+  /** Whether the changes were written. */
   applied: boolean;
-  changes: {
-    ui?: UiManagedAt;
-    scapi?: boolean;
-    'legacy-mrt-api'?: boolean;
-  };
+  /** State before the command ran. */
+  before: ManageAccessState;
+  /** State after the command (equals `before` when nothing was applied). */
+  after: ManageAccessState;
+  /** Keys whose value changed (the keys sent in the update). */
+  changed: (keyof ManageAccessState)[];
+  /** Requested keys that already had the requested value. */
+  unchanged: (keyof ManageAccessState)[];
+  environments: StorefrontEnvironment[];
+  instances: string[];
 }
 
 const BOOLEAN_OPTIONS = ['true', 'false'] as const;
@@ -73,13 +93,14 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
 
   protected operations = {
     confirm,
+    getStorefrontManageAccess,
     setStorefrontManageAccess,
   };
 
   async run(): Promise<ManageAccessSetResult> {
     this.requireMrtCredentials();
 
-    const {mrtProject: project} = this.resolvedConfig.values;
+    const {mrtProject: project, mrtOrigin: origin} = this.resolvedConfig.values;
 
     if (!project) {
       this.error(
@@ -89,12 +110,12 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
 
     const {ui, scapi, 'legacy-mrt-api': legacyMrtApi, force} = this.flags;
 
-    const changes: ManageAccessSetResult['changes'] = {};
-    if (ui !== undefined) changes.ui = ui as UiManagedAt;
-    if (scapi !== undefined) changes.scapi = parseBoolean(scapi);
-    if (legacyMrtApi !== undefined) changes['legacy-mrt-api'] = parseBoolean(legacyMrtApi);
+    const requested: ManageAccessChanges = {};
+    if (ui !== undefined) requested.ui = ui as UiManagedAt;
+    if (scapi !== undefined) requested.scapi = parseBoolean(scapi);
+    if (legacyMrtApi !== undefined) requested['legacy-mrt-api'] = parseBoolean(legacyMrtApi);
 
-    if (Object.keys(changes).length === 0) {
+    if (Object.keys(requested).length === 0) {
       this.error(
         t(
           'commands.mrt.project.manage-access.set.noChanges',
@@ -112,11 +133,38 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
       );
     }
 
+    const auth = this.getMrtAuth();
+    const access = await this.operations.getStorefrontManageAccess({projectSlug: project, origin}, auth);
+    const before = toManageAccessState(access);
+    const plan = planManageAccessChanges(before, requested);
+    const changedEntries = plan.filter((e) => e.changed);
+    const after: ManageAccessState = {...before, ...requested};
+
+    const result = (applied: boolean): ManageAccessSetResult => ({
+      project: access.slug,
+      applied,
+      before,
+      after: applied ? after : before,
+      changed: changedEntries.map((e) => e.key),
+      unchanged: plan.filter((e) => !e.changed).map((e) => e.key),
+      environments: access.environments,
+      instances: access.instanceIds,
+    });
+
+    const envLines = formatEnvironments(access.environments);
     this.log(
-      t('commands.mrt.project.manage-access.set.applying', 'Applying changes to storefront "{{project}}"...', {
-        project,
-      }),
+      [
+        formatResolvedSummary(access.slug, access.environments, access.instanceIds),
+        ...(envLines.length > 0 ? ['', ...envLines] : []),
+        '',
+        ...formatManageAccessPlan(plan, after),
+        '',
+      ].join('\n'),
     );
+
+    if (changedEntries.length === 0) {
+      return result(false);
+    }
 
     if (!force) {
       const confirmed = await this.operations.confirm(
@@ -124,23 +172,23 @@ export default class MrtProjectManageAccessSet extends MrtCommand<typeof MrtProj
       );
       if (!confirmed) {
         this.log(t('commands.mrt.project.manage-access.set.cancelled', 'No changes applied.'));
-        return {project, applied: false, changes};
+        return result(false);
       }
     }
 
     await this.operations.setStorefrontManageAccess(
       {
         projectSlug: project,
-        origin: this.resolvedConfig.values.mrtOrigin,
-        uiManagedAt: changes.ui,
-        scapiEnabled: changes.scapi,
-        mrtApiEnabled: changes['legacy-mrt-api'],
+        origin,
+        uiManagedAt: changedEntries.some((e) => e.key === 'ui') ? requested.ui : undefined,
+        scapiEnabled: changedEntries.some((e) => e.key === 'scapi') ? requested.scapi : undefined,
+        mrtApiEnabled: changedEntries.some((e) => e.key === 'legacy-mrt-api') ? requested['legacy-mrt-api'] : undefined,
       },
-      this.getMrtAuth(),
+      auth,
     );
 
     this.log(t('commands.mrt.project.manage-access.set.applied', 'Changes applied.'));
 
-    return {project, applied: true, changes};
+    return result(true);
   }
 }
